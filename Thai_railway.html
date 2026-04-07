@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thailand Railway Explorer — Data Edition</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;600;700&family=Noto+Sans+Thai:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#07101f; --surface:#0d1a2d; --s2:#12233a; --s3:#182f48;
+  --border:#1a3050; --accent:#00d4ff; --aglow:rgba(0,212,255,.15);
+  --gold:#f5a623; --green:#1ed760; --red:#ff4d6d; --orange:#ff8c42;
+  --purple:#b388ff; --text:#c8daea; --muted:#3d5c78; --dim:#1e3050;
+  --north:#4f8ef7; --ne:#b87fff; --south:#29e87a; --east:#ff9d45;
+  --r:10px;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Chakra Petch',sans-serif}
+
+/* ── APP SHELL ── */
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* ── HEADER ── */
+.hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 20px;height:54px;flex-shrink:0;
+  background:linear-gradient(90deg,#040d1a,#091626);
+  border-bottom:1px solid var(--border);position:relative;z-index:1000;
+}
+.hdr::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent)}
+.hlogo{display:flex;align-items:center;gap:12px}
+.hicon{width:36px;height:36px;border-radius:9px;
+  background:linear-gradient(135deg,var(--accent),#0070c0);
+  display:flex;align-items:center;justify-content:center;font-size:19px;
+  box-shadow:0 0 14px rgba(0,212,255,.35)}
+.htitle{font-size:15px;font-weight:700;color:var(--accent);letter-spacing:2px}
+.hsub{font-size:9px;color:var(--muted);letter-spacing:3px}
+.hstats{display:flex;gap:22px}
+.hstat-v{font-size:17px;font-weight:700;color:var(--gold);line-height:1}
+.hstat-l{font-size:8px;color:var(--muted);letter-spacing:2px;margin-top:2px}
+.htabs{display:flex;gap:3px}
+.htab{padding:5px 14px;border-radius:6px;font-size:11px;font-weight:600;
+  cursor:pointer;border:1px solid var(--border);color:var(--muted);
+  background:transparent;transition:all .2s;letter-spacing:1px;font-family:'Chakra Petch'}
+.htab.on{background:var(--aglow);border-color:var(--accent);color:var(--accent)}
+
+/* ── BODY ── */
+.body{display:flex;flex:1;overflow:hidden}
+
+/* ── SIDEBAR ── */
+.sb{width:295px;flex-shrink:0;background:var(--surface);
+  border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;z-index:500}
+.sb-sec{border-bottom:1px solid var(--border);padding:13px 15px;flex-shrink:0}
+.sb-lbl{font-size:9px;font-weight:700;color:var(--accent);letter-spacing:3px;
+  text-transform:uppercase;margin-bottom:9px;display:flex;align-items:center;gap:6px}
+.sb-lbl::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* inputs */
+.ig{margin-bottom:7px}
+.il{font-size:9px;color:var(--muted);letter-spacing:2px;display:block;margin-bottom:3px}
+.sw{position:relative}
+.sw::after{content:'▾';position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  color:var(--muted);font-size:11px;pointer-events:none}
+select{width:100%;background:var(--s2);border:1px solid var(--border);border-radius:var(--r);
+  color:var(--text);padding:8px 30px 8px 11px;font-family:'Chakra Petch';font-size:12px;
+  outline:none;cursor:pointer;appearance:none;transition:border-color .2s}
+select:focus{border-color:var(--accent)}
+select option{background:#12233a}
+optgroup{color:var(--muted);font-size:10px}
+.swap-row{display:flex;justify-content:center;margin:-2px 0;position:relative;z-index:1}
+.btn-swap{width:26px;height:26px;border-radius:50%;background:var(--s2);
+  border:1px solid var(--border);color:var(--accent);cursor:pointer;font-size:14px;
+  display:flex;align-items:center;justify-content:center;transition:all .2s}
+.btn-swap:hover{background:var(--accent);color:#000;transform:rotate(180deg)}
+
+/* pills */
+.type-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px}
+.tpill{background:var(--s2);border:1px solid var(--border);border-radius:8px;
+  padding:6px 7px;cursor:pointer;text-align:center;transition:all .2s;font-size:10px}
+.tpill.on{border-color:var(--accent);background:var(--aglow);color:var(--accent)}
+.tpill-n{font-size:12px;font-weight:700}
+.tpill-s{font-size:9px;color:var(--muted)}
+.tpill.on .tpill-s{color:var(--accent);opacity:.7}
+
+/* class tabs */
+.ctabs{display:flex;gap:4px}
+.ctab{flex:1;background:var(--s2);border:1px solid var(--border);border-radius:8px;
+  padding:7px 4px;cursor:pointer;text-align:center;transition:all .2s;font-size:10px}
+.ctab.on{border-color:var(--gold);background:rgba(245,166,35,.1);color:var(--gold)}
+.ctab-n{font-size:15px;font-weight:700;line-height:1}
+.ctab-s{font-size:8px;color:var(--muted)}
+.ctab.on .ctab-s{color:var(--gold);opacity:.7}
+
+/* search btn */
+.btn-go{width:100%;padding:11px;border-radius:var(--r);
+  background:linear-gradient(135deg,var(--accent),#0070c0);border:none;
+  color:#000;font-family:'Chakra Petch';font-size:12px;font-weight:700;
+  letter-spacing:2px;cursor:pointer;margin-top:10px;transition:opacity .2s;
+  box-shadow:0 4px 18px rgba(0,212,255,.25)}
+.btn-go:hover{opacity:.85}
+
+/* ── DATA LOADER PANEL ── */
+.loader-panel{padding:13px 15px}
+.drop-zone{
+  border:2px dashed var(--border);border-radius:12px;padding:18px;
+  text-align:center;cursor:pointer;transition:all .3s;margin-bottom:8px;
+  background:var(--s2);
+}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--accent);background:var(--aglow)}
+.drop-icon{font-size:26px;margin-bottom:6px}
+.drop-title{font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px}
+.drop-sub{font-size:10px;color:var(--muted);line-height:1.6}
+.drop-hint{font-size:9px;color:var(--accent);margin-top:4px}
+input[type=file]{display:none}
+
+.file-status{display:flex;flex-direction:column;gap:4px}
+.fstat{display:flex;align-items:center;gap:8px;font-size:11px;padding:5px 8px;
+  border-radius:7px;background:var(--s2);border:1px solid var(--border)}
+.fstat-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.fstat-dot.ok{background:var(--green)}
+.fstat-dot.wait{background:var(--muted)}
+.fstat-dot.err{background:var(--red)}
+.fstat-name{flex:1;color:var(--text)}
+.fstat-info{font-size:9px;color:var(--muted)}
+
+.btn-load-demo{width:100%;padding:8px;border-radius:var(--r);
+  background:transparent;border:1px solid var(--border);
+  color:var(--muted);font-family:'Chakra Petch';font-size:10px;
+  cursor:pointer;margin-top:8px;letter-spacing:1px;transition:all .2s}
+.btn-load-demo:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ── TRIP SCROLL ── */
+.trip-scroll{flex:1;overflow-y:auto;padding:13px 15px}
+.trip-scroll::-webkit-scrollbar{width:3px}
+.trip-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+.empty{text-align:center;padding:28px 10px;color:var(--muted)}
+.empty .ei{font-size:34px;margin-bottom:8px}
+.empty p{font-size:11px;line-height:2}
+
+/* trip card */
+.tcard{display:none}
+.tcard.show{display:block;animation:fadeUp .3s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+.thero{background:linear-gradient(135deg,var(--s2),var(--s3));
+  border:1px solid var(--border);border-radius:12px;padding:13px;margin-bottom:9px}
+.troute{display:flex;align-items:center;gap:7px;margin-bottom:11px}
+.tsta{flex:1;background:var(--surface);border-radius:8px;padding:7px 9px;border:1px solid var(--border)}
+.tsta-n{font-size:11px;font-weight:700;color:var(--accent);line-height:1.3}
+.tsta-t{font-size:10px;color:var(--muted);font-family:'Noto Sans Thai'}
+.tsta.dest .tsta-n{color:var(--orange)}
+.tarr{color:var(--dim);font-size:18px;flex-shrink:0}
+.tmetrics{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.met{background:var(--surface);border-radius:8px;padding:7px 5px;text-align:center}
+.met-v{font-size:12px;font-weight:700;color:var(--gold);line-height:1}
+.met-l{font-size:8px;color:var(--muted);letter-spacing:1px;margin-top:2px}
+
+/* timetable */
+.tt{margin-bottom:9px}
+.tt-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+.tt-lbl{font-size:9px;color:var(--accent);letter-spacing:2px;font-weight:700}
+.tt-flt{display:flex;gap:3px}
+.flt-btn{padding:2px 7px;border-radius:4px;border:1px solid var(--border);
+  background:var(--s2);color:var(--muted);font-size:9px;cursor:pointer;
+  font-family:'Chakra Petch';transition:all .2s}
+.flt-btn.on{border-color:var(--accent);color:var(--accent);background:var(--aglow)}
+.tt-tbl{width:100%;border-collapse:collapse;font-size:11px}
+.tt-tbl th{text-align:left;padding:4px 5px;color:var(--muted);font-size:9px;
+  letter-spacing:1px;border-bottom:1px solid var(--border);font-weight:400}
+.tt-tbl td{padding:6px 5px;border-bottom:1px solid rgba(26,48,80,.5)}
+.tt-tbl tr:last-child td{border:none}
+.tt-tbl tr:hover td{background:var(--s2)}
+.badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:1px}
+.b-SP{background:rgba(255,77,109,.12);color:#ff4d6d;border:1px solid rgba(255,77,109,.25)}
+.b-EX{background:rgba(245,166,35,.12);color:#f5a623;border:1px solid rgba(245,166,35,.25)}
+.b-RP{background:rgba(30,215,96,.12);color:#1ed760;border:1px solid rgba(30,215,96,.25)}
+.b-OR{background:rgba(79,142,247,.12);color:#4f8ef7;border:1px solid rgba(79,142,247,.25)}
+.price-c{font-weight:700;color:var(--green)}
+.no-trains{text-align:center;padding:10px;color:var(--muted);font-size:10px}
+
+/* stops timeline */
+.stops-tl{margin-bottom:8px}
+.stop-row{display:flex;align-items:flex-start;gap:8px;position:relative}
+.stop-vline{position:absolute;left:7px;top:16px;width:2px;background:var(--border);bottom:-6px}
+.stop-row:last-child .stop-vline{display:none}
+.sdot{width:16px;height:16px;border-radius:50%;flex-shrink:0;z-index:1;
+  border:2px solid var(--border);background:var(--surface);
+  display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:700;margin-top:1px}
+.sdot.maj{border-color:var(--gold);background:rgba(245,166,35,.15);color:var(--gold)}
+.sdot.end{border-color:var(--accent);background:var(--aglow);color:var(--accent)}
+.sinfo{flex:1;padding:2px 0 8px}
+.sname{font-size:11px;font-weight:600;color:var(--text)}
+.sname.maj{color:var(--gold)}
+.sname.end{color:var(--accent)}
+.smeta{font-size:9px;color:var(--muted)}
+.skm{margin-left:auto;font-size:10px;color:var(--muted);flex-shrink:0;padding-top:2px}
+
+/* legend tab */
+.leg-list{display:flex;flex-direction:column;gap:4px}
+.leg-item{display:flex;align-items:center;gap:9px;padding:5px 8px;
+  border-radius:7px;cursor:pointer;transition:background .2s;font-size:11px}
+.leg-item:hover{background:var(--s2)}
+.leg-sw{width:26px;height:4px;border-radius:2px;flex-shrink:0}
+.leg-cnt{margin-left:auto;font-size:9px;color:var(--muted)}
+
+/* ── MAP ── */
+.mapwrap{flex:1;position:relative}
+#map{width:100%;height:100%}
+.leaflet-container{background:#07101f;font-family:'Chakra Petch'}
+.leaflet-tile{filter:brightness(.5) saturate(.35) hue-rotate(205deg)}
+.custom-popup .leaflet-popup-content-wrapper{
+  background:var(--surface);border:1px solid var(--accent);border-radius:12px;
+  box-shadow:0 8px 32px rgba(0,212,255,.18);padding:0}
+.custom-popup .leaflet-popup-content{margin:0;min-width:205px}
+.custom-popup .leaflet-popup-tip-container{display:none}
+.custom-popup .leaflet-popup-close-button{color:var(--muted)!important;top:8px!important;right:10px!important}
+.pi{padding:13px}
+.pi-tag{display:inline-block;padding:2px 8px;border-radius:4px;
+  font-size:9px;font-weight:700;letter-spacing:2px;margin-bottom:7px}
+.pi-name{font-size:13px;font-weight:700;color:var(--accent);margin-bottom:2px}
+.pi-thai{font-size:11px;color:var(--muted);font-family:'Noto Sans Thai';margin-bottom:7px}
+.pi-meta{font-size:10px;color:var(--text);line-height:1.9}
+.pi-meta span{color:var(--muted)}
+.pi-btns{display:flex;gap:5px;margin-top:9px}
+.pi-btn{flex:1;padding:6px;border-radius:6px;font-size:10px;font-weight:700;
+  cursor:pointer;border:1px solid var(--border);background:var(--s2);
+  color:var(--muted);font-family:'Chakra Petch';transition:all .2s;letter-spacing:1px}
+.pi-btn:hover{border-color:var(--accent);color:var(--accent)}
+.pi-btn.pri{border-color:var(--accent);color:var(--accent);background:var(--aglow)}
+
+/* map controls */
+.mctrl{position:absolute;z-index:800;display:flex;flex-direction:column;gap:5px}
+.mctrl.tr{top:14px;right:14px}
+.mctrl.bl{bottom:14px;left:14px}
+.cbtn{width:34px;height:34px;border-radius:8px;background:var(--surface);
+  border:1px solid var(--border);color:var(--text);font-size:17px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:all .2s;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.cbtn:hover{border-color:var(--accent);color:var(--accent)}
+.mhint{background:rgba(7,16,31,.88);border:1px solid var(--border);
+  border-radius:7px;padding:5px 10px;font-size:10px;color:var(--muted);backdrop-filter:blur(4px)}
+
+/* loading */
+.overlay{position:fixed;inset:0;background:var(--bg);z-index:9999;
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.overlay.gone{display:none}
+.ltrack{width:220px;height:3px;background:var(--s2);border-radius:2px;overflow:hidden}
+.lbar{height:100%;background:linear-gradient(90deg,var(--accent),#0070c0);
+  border-radius:2px;animation:lb 1.8s ease-in-out forwards}
+@keyframes lb{from{width:0}to{width:100%}}
+.ltxt{font-size:10px;color:var(--muted);letter-spacing:3px}
+
+/* data warning banner */
+.data-banner{
+  display:none;background:rgba(245,166,35,.08);border:1px solid rgba(245,166,35,.3);
+  border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:10px;color:var(--gold);
+  line-height:1.7;
+}
+.data-banner.show{display:block}
+.data-banner strong{color:var(--orange)}
+
+@keyframes dashMove{to{stroke-dashoffset:-40}}
+.route-anim{animation:dashMove 1s linear infinite}
+.leaflet-popup-content-wrapper{padding:0!important}
+</style>
+</head>
+<body>
+
+<div class="overlay" id="loader">
+  <div style="font-size:30px">🚄</div>
+  <div style="font-size:14px;font-weight:700;color:var(--accent);letter-spacing:3px">THAI RAILWAY EXPLORER</div>
+  <div class="ltrack"><div class="lbar"></div></div>
+  <div class="ltxt" id="load-msg">LOADING…</div>
+</div>
+
+<div class="app">
+  <header class="hdr">
+    <div class="hlogo">
+      <div class="hicon">🚄</div>
+      <div>
+        <div class="htitle">THAI RAILWAY EXPLORER</div>
+        <div class="hsub">State Railway of Thailand · Data-Driven Edition</div>
+      </div>
+    </div>
+    <div class="hstats">
+      <div class="hstat"><div class="hstat-v" id="h-km">—</div><div class="hstat-l">Route KM</div></div>
+      <div class="hstat"><div class="hstat-v" id="h-sta">—</div><div class="hstat-l">Stations</div></div>
+      <div class="hstat"><div class="hstat-v" id="h-lines">—</div><div class="hstat-l">Lines</div></div>
+      <div class="hstat"><div class="hstat-v" id="h-trains">—</div><div class="hstat-l">Trains/Day</div></div>
+    </div>
+    <div class="htabs">
+      <button class="htab on" onclick="setTab('planner',this)">🎯 Planner</button>
+      <button class="htab" onclick="setTab('data',this)">📂 Load Data</button>
+      <button class="htab" onclick="setTab('lines',this)">🗺️ Lines</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <div class="sb">
+
+      <!-- ── TAB: PLANNER ── -->
+      <div id="tab-planner" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
+        <div class="sb-sec">
+          <div class="sb-lbl">🎯 Route Builder</div>
+          <div class="data-banner" id="data-banner">
+            ⚠️ Using <strong>demo data</strong>.<br>
+            Load your CSV files in the <strong>📂 Load Data</strong> tab for real SRT schedules.
+          </div>
+          <div class="ig">
+            <span class="il">FROM STATION</span>
+            <div class="sw"><select id="sel-from"><option value="">— Select departure —</option></select></div>
+          </div>
+          <div class="swap-row">
+            <button class="btn-swap" onclick="swapSta()">⇅</button>
+          </div>
+          <div class="ig">
+            <span class="il">TO STATION</span>
+            <div class="sw"><select id="sel-to"><option value="">— Select destination —</option></select></div>
+          </div>
+          <div style="margin-top:10px">
+            <div class="sb-lbl" style="margin-bottom:6px">🚂 Train Type</div>
+            <div class="type-grid">
+              <div class="tpill on" data-type="all" onclick="pickType(this)"><div class="tpill-n">All Types</div><div class="tpill-s">Show all</div></div>
+              <div class="tpill" data-type="SP" onclick="pickType(this)"><div class="tpill-n" style="color:#ff4d6d">Special</div><div class="tpill-s">Fastest · A/C</div></div>
+              <div class="tpill" data-type="EX" onclick="pickType(this)"><div class="tpill-n" style="color:#f5a623">Express</div><div class="tpill-s">A/C · Limited</div></div>
+              <div class="tpill" data-type="RP" onclick="pickType(this)"><div class="tpill-n" style="color:#1ed760">Rapid</div><div class="tpill-s">Budget · More stops</div></div>
+            </div>
+          </div>
+          <div style="margin-top:8px">
+            <div class="sb-lbl" style="margin-bottom:6px">🎫 Class</div>
+            <div class="ctabs">
+              <div class="ctab" data-class="1" onclick="pickClass(this)"><div class="ctab-n">1<span style="font-size:10px">st</span></div><div class="ctab-s">Sleeper</div></div>
+              <div class="ctab on" data-class="2" onclick="pickClass(this)"><div class="ctab-n">2<span style="font-size:10px">nd</span></div><div class="ctab-s">A/C Seat</div></div>
+              <div class="ctab" data-class="3" onclick="pickClass(this)"><div class="ctab-n">3<span style="font-size:10px">rd</span></div><div class="ctab-s">Fan Seat</div></div>
+            </div>
+          </div>
+          <button class="btn-go" onclick="findRoute()">⚡ SEARCH ROUTE</button>
+        </div>
+        <div class="trip-scroll">
+          <div class="empty" id="empty-state">
+            <div class="ei">🗺️</div>
+            <p>Select stations &amp; tap <strong>Search Route</strong><br>or click a station on the map.</p>
+          </div>
+          <div class="tcard" id="trip-card"></div>
+        </div>
+      </div>
+
+      <!-- ── TAB: DATA LOADER ── -->
+      <div id="tab-data" style="display:none;flex-direction:column;overflow-y:auto">
+        <div class="loader-panel">
+          <div class="sb-lbl">📂 Load Your SRT Data</div>
+          <p style="font-size:10px;color:var(--muted);line-height:1.8;margin-bottom:12px">
+            Drop your 3 CSV files here to replace demo data with real SRT schedules.<br>
+            Download the templates below, fill them with real data from <strong style="color:var(--accent)">railway.co.th</strong>, then upload.
+          </p>
+
+          <!-- Stations drop -->
+          <div class="drop-zone" id="dz-stations" onclick="document.getElementById('fi-stations').click()"
+               ondragover="dzOver(event,'dz-stations')" ondragleave="dzLeave('dz-stations')" ondrop="dzDrop(event,'stations')">
+            <input type="file" id="fi-stations" accept=".csv" onchange="loadFile(this,'stations')">
+            <div class="drop-icon">📍</div>
+            <div class="drop-title">srt_stations.csv</div>
+            <div class="drop-sub">Station names, GPS coordinates,<br>km from Bangkok, facilities</div>
+            <div class="drop-hint" id="dh-stations">Click or drag file here</div>
+          </div>
+
+          <!-- Trains drop -->
+          <div class="drop-zone" id="dz-trains" onclick="document.getElementById('fi-trains').click()"
+               ondragover="dzOver(event,'dz-trains')" ondragleave="dzLeave('dz-trains')" ondrop="dzDrop(event,'trains')">
+            <input type="file" id="fi-trains" accept=".csv" onchange="loadFile(this,'trains')">
+            <div class="drop-icon">🚂</div>
+            <div class="drop-title">srt_trains.csv</div>
+            <div class="drop-sub">Train numbers, types, departure times,<br>class availability, duration</div>
+            <div class="drop-hint" id="dh-trains">Click or drag file here</div>
+          </div>
+
+          <!-- Lines drop -->
+          <div class="drop-zone" id="dz-lines" onclick="document.getElementById('fi-lines').click()"
+               ondragover="dzOver(event,'dz-lines')" ondragleave="dzLeave('dz-lines')" ondrop="dzDrop(event,'lines')">
+            <input type="file" id="fi-lines" accept=".csv" onchange="loadFile(this,'lines')">
+            <div class="drop-icon">🛤️</div>
+            <div class="drop-title">srt_lines.csv</div>
+            <div class="drop-sub">Line names &amp; ordered station IDs<br>(defines route sequences)</div>
+            <div class="drop-hint" id="dh-lines">Click or drag file here</div>
+          </div>
+
+          <div class="file-status" id="file-status">
+            <div class="fstat"><div class="fstat-dot wait" id="dot-stations"></div><div class="fstat-name">srt_stations.csv</div><div class="fstat-info" id="info-stations">Not loaded</div></div>
+            <div class="fstat"><div class="fstat-dot wait" id="dot-trains"></div><div class="fstat-name">srt_trains.csv</div><div class="fstat-info" id="info-trains">Not loaded</div></div>
+            <div class="fstat"><div class="fstat-dot wait" id="dot-lines"></div><div class="fstat-name">srt_lines.csv</div><div class="fstat-info" id="info-lines">Not loaded</div></div>
+          </div>
+
+          <button class="btn-load-demo" onclick="applyLoadedData()">✅ APPLY LOADED DATA</button>
+          <button class="btn-load-demo" onclick="loadDemoData()" style="margin-top:4px">🔄 RESET TO DEMO DATA</button>
+
+          <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px">
+            <div class="sb-lbl">📋 CSV Column Reference</div>
+            <div style="font-size:9px;color:var(--muted);line-height:2;font-family:monospace;background:var(--s2);padding:8px;border-radius:7px;border:1px solid var(--border)">
+              <strong style="color:var(--accent)">stations.csv:</strong><br>
+              id, name, name_thai, lat, lng,<br>
+              line, major(true/false),<br>
+              km_from_bangkok, province, facilities<br><br>
+              <strong style="color:var(--accent)">trains.csv:</strong><br>
+              train_no, type(SP/EX/RP/OR),<br>
+              name, line, dep_bangkok,<br>
+              classes("1,2,3"), duration_hours, notes<br><br>
+              <strong style="color:var(--accent)">lines.csv:</strong><br>
+              line, ordered_station_ids(pipe-separated)
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── TAB: LINES ── -->
+      <div id="tab-lines" style="display:none;overflow-y:auto">
+        <div class="sb-sec">
+          <div class="sb-lbl">🗺️ Railway Lines</div>
+          <div class="leg-list" id="legend-list">
+            <!-- filled by JS -->
+          </div>
+        </div>
+        <div class="sb-sec">
+          <div class="sb-lbl">💡 Train Types</div>
+          <div style="font-size:11px;line-height:2.2;color:var(--text)">
+            <div><span class="badge b-SP">SP</span> Special Express — Fastest, A/C, premium</div>
+            <div><span class="badge b-EX">EX</span> Express — A/C, limited stops</div>
+            <div><span class="badge b-RP">RP</span> Rapid — Budget, more stops</div>
+            <div><span class="badge b-OR">OR</span> Ordinary — All stops, 3rd class</div>
+          </div>
+        </div>
+        <div class="sb-sec">
+          <div class="sb-lbl">💰 Fare Structure</div>
+          <div style="font-size:11px;line-height:2.3;color:var(--text)">
+            <div style="display:flex;justify-content:space-between"><span>3rd Class (Fan)</span><span style="color:var(--green)">฿0.43/km</span></div>
+            <div style="display:flex;justify-content:space-between"><span>2nd Class (A/C)</span><span style="color:var(--green)">฿0.96/km</span></div>
+            <div style="display:flex;justify-content:space-between"><span>1st Class (Sleeper)</span><span style="color:var(--green)">฿1.96/km</span></div>
+            <div style="border-top:1px solid var(--border);padding-top:4px;margin-top:2px;display:flex;justify-content:space-between"><span>Special surcharge</span><span style="color:var(--orange)">+฿200</span></div>
+            <div style="display:flex;justify-content:space-between"><span>Express surcharge</span><span style="color:var(--orange)">+฿60</span></div>
+            <div style="display:flex;justify-content:space-between"><span>Rapid surcharge</span><span style="color:var(--orange)">+฿20</span></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- MAP -->
+    <div class="mapwrap">
+      <div id="map"></div>
+      <div class="mctrl tr">
+        <button class="cbtn" onclick="map.zoomIn()">+</button>
+        <button class="cbtn" onclick="map.zoomOut()">−</button>
+        <button class="cbtn" onclick="resetView()">⌂</button>
+      </div>
+      <div class="mctrl bl">
+        <div class="mhint">🖱 Click station → Set departure/destination</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════
+let DB = { stations:[], trains:{}, lines:{} };
+let loadedCSV = { stations:null, trains:null, lines:null };
+let selectedClass = 2, selectedType = 'all', currentRoute = null;
+let map, routeLayer = null, polylines = {}, lineVisible = {};
+const LINE_COLORS = { north:'#4f8ef7', northeast:'#b87fff', south:'#29e87a', east:'#ff9d45' };
+const KM_RATE   = { 1:1.96, 2:0.96, 3:0.43 };
+const SURCHARGE  = { SP:200, EX:60, RP:20, OR:0 };
+const CLS_AVAIL  = { SP:[1,2], EX:[1,2,3], RP:[2,3], OR:[3] };
+
+// ══════════════════════════════════════════
+//  DEMO DATA (built-in fallback)
+// ══════════════════════════════════════════
+const DEMO_STATIONS_CSV = `id,name,name_thai,lat,lng,line,major,km_from_bangkok,province,facilities
+bkk,Bangkok Hua Lamphong,กรุงเทพ (หัวลำโพง),13.7398,100.5176,north,true,0,Bangkok,"Ticket Office,Food Court,ATM,Taxi,Luggage Storage"
+don,Don Mueang,ดอนเมือง,13.9272,100.5927,north,false,22,Bangkok,"Ticket Window,Parking"
+ran,Rangsit,รังสิต,14.0237,100.6153,north,false,42,Pathum Thani,"Ticket Window"
+aya,Ayutthaya,อยุธยา,14.3597,100.5741,north,true,71,Ayutthaya,"Ticket Office,Historical Park,Taxi"
+lop,Lopburi,ลพบุรี,14.8002,100.6281,north,false,133,Lopburi,"Ticket Window,Canteen"
+nks,Nakhon Sawan,นครสวรรค์,15.7010,100.1355,north,false,246,Nakhon Sawan,"Ticket Office"
+tap,Taphan Hin,ตะพานหิน,16.2132,100.4115,north,false,318,Phichit,"Ticket Window"
+phs,Phitsanulok,พิษณุโลก,16.8207,100.2659,north,true,389,Phitsanulok,"Ticket Office,ATM,Food Court,Taxi"
+den,Den Chai,เด่นชัย,17.9740,100.0496,north,false,487,Phrae,"Ticket Window"
+lam,Lampang,ลำปาง,18.2898,99.5071,north,true,602,Lampang,"Ticket Office,ATM,Taxi"
+cnx,Chiang Mai,เชียงใหม่,18.7983,98.9784,north,true,751,Chiang Mai,"Ticket Office,ATM,Food Court,Taxi,Luggage Storage"
+bur,Buri Ram,บุรีรัมย์,14.9979,103.1025,northeast,false,376,Buri Ram,"Ticket Window"
+sur,Surin,สุรินทร์,14.8826,103.4938,northeast,false,420,Surin,"Ticket Window"
+sik,Si Sa Ket,ศรีสะเกษ,15.1166,104.3220,northeast,false,462,Si Sa Ket,"Ticket Window"
+kk,Khon Kaen,ขอนแก่น,16.4419,102.8358,northeast,true,450,Khon Kaen,"Ticket Office,ATM,Taxi"
+udr,Udon Thani,อุดรธานี,17.4137,102.7872,northeast,true,569,Udon Thani,"Ticket Office,ATM,Food Court,Taxi"
+nkp,Nong Khai,หนองคาย,17.8784,102.7463,northeast,true,624,Nong Khai,"Ticket Office,Border Crossing,Taxi"
+nkpa,Nakhon Pathom,นครปฐม,13.8198,100.0607,south,false,56,Nakhon Pathom,"Ticket Window"
+hua,Hua Hin,หัวหิน,12.5684,99.9597,south,true,229,Prachuap,"Ticket Office,ATM,Taxi"
+cmp,Chumphon,ชุมพร,10.4967,99.1800,south,true,485,Chumphon,"Ticket Office,ATM"
+srt,Surat Thani,สุราษฎร์ธานี,9.1362,99.3267,south,true,651,Surat Thani,"Ticket Office,ATM,Ferry to Koh Samui,Taxi"
+trg,Trang,ตรัง,7.5566,99.6230,south,false,845,Trang,"Ticket Office,Taxi"
+hat,Hat Yai,หาดใหญ่,7.0074,100.4770,south,true,945,Songkhla,"Ticket Office,ATM,Food Court,Taxi"
+pdb,Padang Besar,ปาดังเบซาร์,6.6468,100.3107,south,true,1005,Songkhla,"Ticket Office,Border Crossing,Malaysia Trains"
+chu,Chachoengsao,ฉะเชิงเทรา,13.6909,101.0777,east,false,61,Chachoengsao,"Ticket Window"
+prc,Prachinburi,ปราจีนบุรี,14.0544,101.3641,east,false,125,Prachinburi,"Ticket Window"
+kbi,Kabin Buri,กบินทร์บุรี,13.9621,101.7198,east,false,165,Prachinburi,"Ticket Window"
+arp,Aranyaprathet,อรัญประเทศ,13.6944,102.5044,east,true,255,Sa Kaeo,"Ticket Office,Border Crossing,Taxi"`;
+
+const DEMO_TRAINS_CSV = `train_no,type,name,line,dep_bangkok,classes,duration_hours,notes
+7,SP,Special Express 7,north,08:30,"1,2",12.3,Fastest Bangkok-Chiang Mai
+13,EX,Express 13,north,18:05,"1,2,3",13.2,Overnight sleeper
+9,EX,Express 9,north,22:00,"1,2,3",14.0,Overnight sleeper
+51,RP,Rapid 51,north,15:30,"2,3",16.2,Afternoon departure
+109,OR,Ordinary 109,north,06:20,"3",10.0,Partial route
+25,EX,Express 25,northeast,20:00,"1,2,3",13.3,Overnight to Nong Khai
+69,RP,Rapid 69,northeast,06:15,"2,3",9.3,Day service
+133,OR,Ordinary 133,northeast,05:45,"3",11.0,Partial route
+37,EX,Express 37,south,14:45,"1,2,3",17.9,Overnight to Hat Yai
+45,EX,Express 45,south,23:00,"1,2,3",20.0,To Padang Besar
+83,RP,Rapid 83,south,07:10,"2,3",23.2,Full south route
+167,OR,Ordinary 167,south,13:30,"3",12.0,Partial route
+279,RP,Rapid 279,east,06:35,"2,3",2.6,Morning rapid
+283,OR,Ordinary 283,east,05:55,"3",2.9,Early morning
+285,OR,Ordinary 285,east,13:05,"3",2.9,Afternoon`;
+
+const DEMO_LINES_CSV = `line,ordered_station_ids
+north,bkk|don|ran|aya|lop|nks|tap|phs|den|lam|cnx
+northeast,bkk|bur|sur|sik|kk|udr|nkp
+south,bkk|nkpa|hua|cmp|srt|trg|hat|pdb
+east,bkk|chu|prc|kbi|arp`;
+
+// ══════════════════════════════════════════
+//  CSV PARSER
+// ══════════════════════════════════════════
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g,''));
+  return lines.slice(1).map(line => {
+    const vals = [];
+    let cur = '', inQ = false;
+    for (let c of line) {
+      if (c === '"') { inQ = !inQ; continue; }
+      if (c === ',' && !inQ) { vals.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    vals.push(cur.trim());
+    const obj = {};
+    headers.forEach((h,i) => obj[h] = (vals[i]||'').trim());
+    return obj;
+  });
+}
+
+function parseStations(csv) {
+  return parseCSV(csv).map(r => ({
+    id: r.id, name: r.name, thai: r.name_thai,
+    lat: parseFloat(r.lat), lng: parseFloat(r.lng),
+    line: r.line, major: r.major === 'true',
+    km: parseInt(r.km_from_bangkok) || 0,
+    province: r.province,
+    facilities: r.facilities ? r.facilities.split(',').map(f=>f.trim()) : [],
+  }));
+}
+
+function parseTrains(csv) {
+  const rows = parseCSV(csv);
+  const byLine = {};
+  rows.forEach(r => {
+    if (!byLine[r.line]) byLine[r.line] = [];
+    byLine[r.line].push({
+      no: r.train_no, type: r.type, name: r.name,
+      line: r.line, dep: r.dep_bangkok,
+      cls: r.classes.replace(/"/g,'').split(',').map(Number),
+      dur_h: parseFloat(r.duration_hours) || 0,
+      notes: r.notes,
+    });
+  });
+  return byLine;
+}
+
+function parseLines(csv) {
+  const rows = parseCSV(csv);
+  const obj = {};
+  rows.forEach(r => { obj[r.line] = r.ordered_station_ids.split('|').map(s=>s.trim()); });
+  return obj;
+}
+
+// ══════════════════════════════════════════
+//  LOAD DATA INTO DB
+// ══════════════════════════════════════════
+function loadDemoData() {
+  DB.stations = parseStations(DEMO_STATIONS_CSV);
+  DB.trains   = parseTrains(DEMO_TRAINS_CSV);
+  DB.lines    = parseLines(DEMO_LINES_CSV);
+  document.getElementById('data-banner').classList.add('show');
+  refreshAll();
+}
+
+function applyLoadedData() {
+  const s = loadedCSV.stations || DEMO_STATIONS_CSV;
+  const t = loadedCSV.trains   || DEMO_TRAINS_CSV;
+  const l = loadedCSV.lines    || DEMO_LINES_CSV;
+  try {
+    DB.stations = parseStations(s);
+    DB.trains   = parseTrains(t);
+    DB.lines    = parseLines(l);
+    const isReal = loadedCSV.stations && loadedCSV.trains && loadedCSV.lines;
+    const banner = document.getElementById('data-banner');
+    if (isReal) banner.classList.remove('show');
+    else banner.classList.add('show');
+    refreshAll();
+    setTab('planner', document.querySelector('.htab'));
+    alert(`✅ Data loaded!\n${DB.stations.length} stations · ${Object.keys(DB.lines).length} lines · ${Object.values(DB.trains).flat().length} trains`);
+  } catch(e) {
+    alert('❌ Error parsing CSV: ' + e.message);
+  }
+}
+
+function refreshAll() {
+  clearMap();
+  populateSelects();
+  drawLines();
+  drawStations();
+  buildLegend();
+  updateHeaderStats();
+  resetTripPanel();
+}
+
+// ══════════════════════════════════════════
+//  HEADER STATS
+// ══════════════════════════════════════════
+function updateHeaderStats() {
+  const maxKm = Math.max(...DB.stations.map(s=>s.km));
+  const trainCount = Object.values(DB.trains).flat().length;
+  document.getElementById('h-km').textContent = maxKm.toLocaleString();
+  document.getElementById('h-sta').textContent = DB.stations.length;
+  document.getElementById('h-lines').textContent = Object.keys(DB.lines).length;
+  document.getElementById('h-trains').textContent = trainCount * 2;
+}
+
+// ══════════════════════════════════════════
+//  POPULATE SELECTS
+// ══════════════════════════════════════════
+function populateSelects() {
+  ['sel-from','sel-to'].forEach(id => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = `<option value="">— Select station —</option>`;
+    const lineNames = { north:'Northern Line', northeast:'Northeastern Line', south:'Southern Line', east:'Eastern Line' };
+    const grouped = {};
+    DB.stations.forEach(s => {
+      if (!grouped[s.line]) grouped[s.line] = [];
+      grouped[s.line].push(s);
+    });
+    Object.entries(grouped).forEach(([ln, stas]) => {
+      const og = document.createElement('optgroup');
+      og.label = `── ${lineNames[ln] || ln} ──`;
+      stas.forEach(s => og.appendChild(new Option(s.name, s.id)));
+      sel.appendChild(og);
+    });
+  });
+}
+
+// ══════════════════════════════════════════
+//  MAP INIT
+// ══════════════════════════════════════════
+function initMap() {
+  map = L.map('map', { center:[13.5,101.5], zoom:6, zoomControl:false, attributionControl:false });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:13, minZoom:4 }).addTo(map);
+  L.control.attribution({ prefix:'© OpenStreetMap · SRT' }).addTo(map);
+}
+
+function clearMap() {
+  Object.values(polylines).forEach(p => map && map.removeLayer(p));
+  polylines = {};
+  Object.values(lineVisible).forEach(()=>{});
+  lineVisible = {};
+  // remove all markers
+  map.eachLayer(l => { if (l instanceof L.Marker || l instanceof L.CircleMarker) map.removeLayer(l); });
+  if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+}
+
+// ══════════════════════════════════════════
+//  DRAW LINES
+// ══════════════════════════════════════════
+function drawLines() {
+  Object.entries(DB.lines).forEach(([line, ids]) => {
+    const coords = ids.map(id => {
+      const s = DB.stations.find(s=>s.id===id);
+      return s ? [s.lat, s.lng] : null;
+    }).filter(Boolean);
+    const color = LINE_COLORS[line] || '#888';
+    const pl = L.polyline(coords, { color, weight:3.5, opacity:.85, smoothFactor:1.5 }).addTo(map);
+    polylines[line] = pl;
+    lineVisible[line] = true;
+  });
+}
+
+// ══════════════════════════════════════════
+//  DRAW STATIONS
+// ══════════════════════════════════════════
+function drawStations() {
+  DB.stations.forEach(st => {
+    const color = LINE_COLORS[st.line] || '#888';
+    const sz = st.major ? 11 : 7;
+    const icon = L.divIcon({
+      className:'',
+      html:`<div style="width:${sz}px;height:${sz}px;border-radius:50%;
+        background:${st.major?color:'#0d1a2d'};border:2px solid ${color};
+        box-shadow:0 0 ${st.major?9:4}px ${color}66;cursor:pointer"></div>`,
+      iconSize:[sz,sz], iconAnchor:[sz/2,sz/2],
+    });
+    const marker = L.marker([st.lat, st.lng], { icon })
+      .addTo(map)
+      .bindPopup(buildPopup(st), { className:'custom-popup', maxWidth:240, closeButton:true });
+    marker.on('click', () => {
+      const f = document.getElementById('sel-from');
+      const t = document.getElementById('sel-to');
+      if (!f.value || (f.value && t.value)) { f.value=st.id; t.value=''; }
+      else if (!t.value && f.value!==st.id) t.value=st.id;
+    });
+  });
+}
+
+function buildPopup(st) {
+  const color = LINE_COLORS[st.line] || '#888';
+  const lineCap = (st.line||'').charAt(0).toUpperCase() + st.line.slice(1);
+  return `<div class="pi">
+    <div class="pi-tag" style="background:${color}1a;color:${color};border:1px solid ${color}33">${lineCap.toUpperCase()} LINE</div>
+    <div class="pi-name">${st.name}</div>
+    <div class="pi-thai">${st.thai}</div>
+    <div class="pi-meta">
+      <span>Province:</span> ${st.province}<br>
+      <span>Distance:</span> ${st.km} km from Bangkok<br>
+      <span>Facilities:</span> ${(st.facilities||[]).join(' · ')}
+    </div>
+    <div class="pi-btns">
+      <button class="pi-btn pri" onclick="setFrom('${st.id}')">Set Departure</button>
+      <button class="pi-btn" onclick="setTo('${st.id}')">Set Destination</button>
+    </div>
+  </div>`;
+}
+function setFrom(id){ document.getElementById('sel-from').value=id; map.closePopup(); }
+function setTo(id)  { document.getElementById('sel-to').value=id;   map.closePopup(); }
+
+// ══════════════════════════════════════════
+//  BUILD LEGEND
+// ══════════════════════════════════════════
+function buildLegend() {
+  const ll = document.getElementById('legend-list');
+  ll.innerHTML = '';
+  const lineNames = { north:'Northern', northeast:'Northeastern', south:'Southern', east:'Eastern' };
+  Object.entries(DB.lines).forEach(([ln, ids]) => {
+    const stas = ids.filter(id => DB.stations.find(s=>s.id===id));
+    const last = DB.stations.find(s=>s.id===ids[ids.length-1]);
+    const km = last ? last.km : '?';
+    const div = document.createElement('div');
+    div.className = 'leg-item';
+    div.onclick = () => toggleLine(ln);
+    div.innerHTML = `<div class="leg-sw" style="background:${LINE_COLORS[ln]||'#888'}"></div>
+      ${lineNames[ln]||ln} Line
+      <span class="leg-cnt">${km}km · ${stas.length} sta.</span>`;
+    ll.appendChild(div);
+  });
+}
+
+// ══════════════════════════════════════════
+//  ROUTE FINDING
+// ══════════════════════════════════════════
+function findRoute() {
+  const fromId = document.getElementById('sel-from').value;
+  const toId   = document.getElementById('sel-to').value;
+  if (!fromId || !toId) return alert('Please select both stations.');
+  if (fromId === toId) return alert('Please select different stations.');
+
+  let line = null, stops = [];
+
+  // Same line
+  for (const [ln, ids] of Object.entries(DB.lines)) {
+    const fi = ids.indexOf(fromId), ti = ids.indexOf(toId);
+    if (fi !== -1 && ti !== -1) {
+      line = ln;
+      const [a,b] = fi<ti?[fi,ti]:[ti,fi];
+      stops = ids.slice(a,b+1);
+      if (fi > ti) stops = stops.slice().reverse();
+      break;
+    }
+  }
+
+  // Cross-line via bkk hub
+  if (!line) {
+    let fl=null, tl=null;
+    for (const [ln,ids] of Object.entries(DB.lines)) {
+      if (ids.includes(fromId)) fl=ln;
+      if (ids.includes(toId))   tl=ln;
+    }
+    if (fl && tl && fl!==tl) {
+      const fIds=DB.lines[fl], tIds=DB.lines[tl];
+      const fi=fIds.indexOf(fromId), bF=fIds.indexOf('bkk');
+      const ti=tIds.indexOf(toId),   bT=tIds.indexOf('bkk');
+      if (bF!==-1 && bT!==-1) {
+        const s1 = fi<bF?fIds.slice(fi,bF+1):fIds.slice(bF,fi+1).reverse();
+        const s2 = bT<ti?tIds.slice(bT+1,ti+1):tIds.slice(ti,bT).reverse();
+        stops=[...s1,...s2]; line=fl+'+'+tl;
+      }
+    }
+  }
+
+  if (!stops.length) return alert('No route found. These stations may not be on connected lines.');
+
+  const fromSt = DB.stations.find(s=>s.id===fromId);
+  const toSt   = DB.stations.find(s=>s.id===toId);
+  const dist   = Math.abs((toSt.km||0)-(fromSt.km||0));
+  const primary = line.split('+')[0];
+
+  currentRoute = { from:fromSt, to:toSt, stops, dist, line, primary };
+  renderTrip();
+  animateRoute(stops);
+  zoomRoute(stops);
+}
+
+// ══════════════════════════════════════════
+//  RENDER TRIP CARD
+// ══════════════════════════════════════════
+function renderTrip() {
+  const { from, to, stops, dist, primary } = currentRoute;
+  const trains = (DB.trains[primary]||[]).filter(t => selectedType==='all'||t.type===selectedType);
+  const minPrice = Math.min(...[3,2,1].map(c=>calcPrice(dist,c,'OR')));
+  const mins = Math.round((dist/58)*60);
+  const dur = `${Math.floor(mins/60)}h${mins%60>0?' '+(mins%60)+'m':''}`;
+
+  const ttRows = trains.map(t=>{
+    const cls = t.cls.includes(selectedClass)?selectedClass:t.cls[t.cls.length-1];
+    const p = calcPrice(dist, cls, t.type);
+    return `<tr>
+      <td><span class="badge b-${t.type}">${t.type}&nbsp;${t.no}</span></td>
+      <td>${t.dep||'—'}</td>
+      <td>${t.dur_h}h</td>
+      <td class="price-c">฿${p}</td>
+    </tr>`;
+  }).join('');
+
+  const stopsHtml = stops.map((id,i)=>{
+    const st=DB.stations.find(s=>s.id===id);
+    if (!st) return '';
+    const isEnd=i===0||i===stops.length-1;
+    const dc=isEnd?'end':st.major?'maj':'';
+    const nc=isEnd?'end':st.major?'maj':'';
+    return `<div class="stop-row">
+      <div class="stop-vline"></div>
+      <div class="sdot ${dc}">${isEnd?(i===0?'A':'B'):(st.major?'●':'')}</div>
+      <div class="sinfo">
+        <div class="sname ${nc}">${st.name}</div>
+        <div class="smeta">${st.thai} · ${st.province}</div>
+      </div>
+      <div class="skm">${st.km}km</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('empty-state').style.display='none';
+  document.getElementById('trip-card').classList.add('show');
+  document.getElementById('trip-card').innerHTML = `
+    <div class="thero">
+      <div class="troute">
+        <div class="tsta"><div class="tsta-n">${from.name}</div><div class="tsta-t">${from.thai}</div></div>
+        <div class="tarr">→</div>
+        <div class="tsta dest"><div class="tsta-n">${to.name}</div><div class="tsta-t">${to.thai}</div></div>
+      </div>
+      <div class="tmetrics">
+        <div class="met"><div class="met-v">${dist}km</div><div class="met-l">Distance</div></div>
+        <div class="met"><div class="met-v">${dur}</div><div class="met-l">Est. Time</div></div>
+        <div class="met"><div class="met-v">${stops.length-2}</div><div class="met-l">Stops</div></div>
+        <div class="met"><div class="met-v">฿${minPrice}</div><div class="met-l">From</div></div>
+      </div>
+    </div>
+
+    <div class="tt">
+      <div class="tt-hd">
+        <div class="tt-lbl">AVAILABLE TRAINS</div>
+        <div class="tt-flt">
+          ${['all','SP','EX','RP','OR'].map(t=>`<button class="flt-btn ${selectedType===t?'on':''}" onclick="filterType('${t}')">${t==='all'?'All':t}</button>`).join('')}
+        </div>
+      </div>
+      ${trains.length?`<table class="tt-tbl"><thead><tr><th>Train</th><th>Dep.</th><th>Time</th><th>Price</th></tr></thead><tbody>${ttRows}</tbody></table>`:
+      `<div class="no-trains">No trains match this filter on the ${primary} line</div>`}
+    </div>
+
+    <div class="stops-tl">
+      <div class="sb-lbl" style="margin-bottom:7px">ROUTE STOPS (${stops.length})</div>
+      ${stopsHtml}
+    </div>`;
+}
+
+function calcPrice(km,cls,type){ return Math.round(km*KM_RATE[cls])+(SURCHARGE[type]||0); }
+function filterType(t){ selectedType=t; if(currentRoute)renderTrip(); }
+
+// ══════════════════════════════════════════
+//  ROUTE ANIMATION
+// ══════════════════════════════════════════
+function animateRoute(stopIds) {
+  if (routeLayer) { map.removeLayer(routeLayer); routeLayer=null; }
+  const coords = stopIds.map(id=>{ const s=DB.stations.find(s=>s.id===id); return s?[s.lat,s.lng]:null; }).filter(Boolean);
+  routeLayer = L.polyline(coords,{ color:'#00d4ff',weight:6,opacity:.88,dashArray:'12 6',lineCap:'round',className:'route-anim' }).addTo(map);
+  // Pulse ends
+  [stopIds[0], stopIds[stopIds.length-1]].forEach((id,i)=>{
+    const s=DB.stations.find(s=>s.id===id);
+    if(s) L.circleMarker([s.lat,s.lng],{ radius:14, color:i===0?'#00d4ff':'#ff8c42', weight:2, fillColor:i===0?'#00d4ff':'#ff8c42', fillOpacity:.12 }).addTo(map);
+  });
+}
+
+function zoomRoute(stopIds) {
+  const coords=stopIds.map(id=>{const s=DB.stations.find(s=>s.id===id);return s?[s.lat,s.lng]:null;}).filter(Boolean);
+  if(coords.length) map.fitBounds(L.latLngBounds(coords),{padding:[60,60]});
+}
+
+// ══════════════════════════════════════════
+//  FILE LOADING
+// ══════════════════════════════════════════
+function loadFile(input, type) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    loadedCSV[type] = e.target.result;
+    document.getElementById(`dot-${type}`).className = 'fstat-dot ok';
+    document.getElementById(`info-${type}`).textContent = `✓ ${file.name} (${(file.size/1024).toFixed(1)}KB)`;
+    document.getElementById(`dh-${type}`).textContent = `✓ ${file.name} loaded`;
+    document.getElementById(`dz-${type}`).style.borderColor = 'var(--green)';
+  };
+  reader.readAsText(file);
+}
+
+function dzOver(e, id) { e.preventDefault(); document.getElementById(id).classList.add('drag'); }
+function dzLeave(id) { document.getElementById(id).classList.remove('drag'); }
+function dzDrop(e, type) {
+  e.preventDefault();
+  const id = 'dz-'+type;
+  document.getElementById(id).classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    loadedCSV[type] = ev.target.result;
+    document.getElementById(`dot-${type}`).className='fstat-dot ok';
+    document.getElementById(`info-${type}`).textContent=`✓ ${file.name}`;
+    document.getElementById(`dh-${type}`).textContent=`✓ ${file.name} loaded`;
+    document.getElementById(id).style.borderColor='var(--green)';
+  };
+  reader.readAsText(file);
+}
+
+// ══════════════════════════════════════════
+//  UI HELPERS
+// ══════════════════════════════════════════
+function swapSta(){ const f=document.getElementById('sel-from'),t=document.getElementById('sel-to');[f.value,t.value]=[t.value,f.value]; }
+function pickType(el){ document.querySelectorAll('.tpill').forEach(p=>p.classList.remove('on'));el.classList.add('on');selectedType=el.dataset.type;if(currentRoute)renderTrip(); }
+function pickClass(el){ document.querySelectorAll('.ctab').forEach(t=>t.classList.remove('on'));el.classList.add('on');selectedClass=parseInt(el.dataset.class);if(currentRoute)renderTrip(); }
+function toggleLine(ln){ lineVisible[ln]=!lineVisible[ln];const pl=polylines[ln];if(pl)lineVisible[ln]?pl.addTo(map):map.removeLayer(pl); }
+function resetTripPanel(){ document.getElementById('empty-state').style.display='block'; document.getElementById('trip-card').classList.remove('show'); document.getElementById('trip-card').innerHTML=''; currentRoute=null; document.getElementById('sel-from').value=''; document.getElementById('sel-to').value=''; if(routeLayer){map.removeLayer(routeLayer);routeLayer=null;} }
+function resetView(){ map.setView([13.5,101.5],6); }
+
+function setTab(tab, el) {
+  document.querySelectorAll('.htab').forEach(t=>t.classList.remove('on'));
+  if(el) el.classList.add('on');
+  else document.querySelectorAll('.htab')[0].classList.add('on');
+  document.getElementById('tab-planner').style.display=tab==='planner'?'flex':'none';
+  document.getElementById('tab-data').style.display=tab==='data'?'flex':'none';
+  document.getElementById('tab-lines').style.display=tab==='lines'?'block':'none';
+}
+
+// ══════════════════════════════════════════
+//  BOOT
+// ══════════════════════════════════════════
+document.getElementById('load-msg').textContent = 'LOADING MAP ENGINE…';
+initMap();
+setTimeout(()=>{
+  document.getElementById('load-msg').textContent = 'LOADING STATION DATA…';
+  loadDemoData();
+  setTimeout(()=>{ document.getElementById('loader').classList.add('gone'); }, 500);
+}, 1200);
+</script>
+</body>
+</html>
